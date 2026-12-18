@@ -17,11 +17,15 @@ enum TokenError: Error {
 /// Resolves the GitHub token: a PAT saved in the keychain wins, otherwise the `gh` CLI's token.
 actor TokenProvider {
   private var cached: Token?
+  /// Bumped whenever the saved token changes, so a lookup that was already in flight
+  /// can tell its answer is out of date.
+  private var revision = 0
 
   func token() async throws -> Token {
     if let cached {
       return cached
     }
+    let startingRevision = revision
 
     let resolved: Token
     if let saved = KeychainStore.read() {
@@ -32,17 +36,24 @@ actor TokenProvider {
       throw TokenError.missing
     }
 
+    // The saved token changed while `gh` was running: look again rather than cache a stale answer.
+    guard revision == startingRevision else {
+      return try await token()
+    }
+
     cached = resolved
     return resolved
   }
 
   func save(_ token: String) throws {
     try KeychainStore.save(token)
+    revision += 1
     cached = nil
   }
 
   func removeSaved() {
     KeychainStore.delete()
+    revision += 1
     cached = nil
   }
 
