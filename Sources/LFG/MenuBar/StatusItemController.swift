@@ -10,6 +10,8 @@ final class StatusItemController: NSObject {
   private let badgeView = NSImageView()
   private var badgeTrailing: NSLayoutConstraint?
   private var badgeTop: NSLayoutConstraint?
+  private var outsideClickMonitor: Any?
+  private var escapeMonitor: Any?
 
   init(store: ReviewStore) {
     self.store = store
@@ -22,6 +24,7 @@ final class StatusItemController: NSObject {
     popover.contentViewController = hosting
     popover.behavior = .transient
     popover.animates = true
+    popover.delegate = self
 
     if let button = statusItem.button {
       button.target = self
@@ -103,15 +106,51 @@ final class StatusItemController: NSObject {
   func showPopover() {
     guard let button = statusItem.button, !popover.isShown else { return }
 
+    // A menu bar app isn't the active app when its item is clicked. Until it is, the
+    // popover's window can't be key: the first click inside it is swallowed activating
+    // the app, and Escape and clicks elsewhere never reach it.
+    NSApp.activate(ignoringOtherApps: true)
     popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     popover.contentViewController?.view.window?.makeKey()
-    NSApp.activate()
+    startDismissMonitors()
 
     let isStale = store.lastUpdated.map { $0.timeIntervalSinceNow < -15 } ?? true
     if isStale {
       Task { await store.refresh() }
     }
   }
+
+  // MARK: - Dismissal
+
+  /// Closes the popover on a click anywhere outside the app, or on Escape. The popover's own
+  /// transient behaviour misses these whenever macOS declines to make the app active.
+  private func startDismissMonitors() {
+    stopDismissMonitors()
+
+    outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+      matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+    ) { [weak self] _ in
+      Task { @MainActor in self?.popover.performClose(nil) }
+    }
+
+    escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+      guard event.keyCode == Self.escapeKeyCode, let self, popover.isShown else { return event }
+      popover.performClose(nil)
+      return nil
+    }
+  }
+
+  private func stopDismissMonitors() {
+    for monitor in [outsideClickMonitor, escapeMonitor] {
+      if let monitor {
+        NSEvent.removeMonitor(monitor)
+      }
+    }
+    outsideClickMonitor = nil
+    escapeMonitor = nil
+  }
+
+  private static let escapeKeyCode: UInt16 = 53
 
   private func showMenu() {
     let menu = NSMenu()
@@ -143,5 +182,11 @@ final class StatusItemController: NSObject {
 
   @objc private func didChooseQuit() {
     NSApp.terminate(nil)
+  }
+}
+
+extension StatusItemController: NSPopoverDelegate {
+  func popoverDidClose(_ notification: Notification) {
+    stopDismissMonitors()
   }
 }

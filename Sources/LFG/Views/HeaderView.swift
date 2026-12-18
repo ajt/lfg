@@ -59,7 +59,6 @@ struct HeaderView: View {
 
   private var backButton: some View {
     Button("Back", systemImage: "chevron.left") { panel = .queue }
-      .keyboardShortcut(.cancelAction)
   }
 
   private var summary: String {
