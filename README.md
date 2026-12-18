@@ -19,7 +19,7 @@ It checks GitHub every 60 seconds, and again when your Mac wakes.
 
 Download `LFG-<version>.dmg` from the [latest release](https://github.com/ajt/lfg/releases/latest), open it, and drag LFG to Applications.
 
-The app is signed with a Developer ID but not notarized, so macOS blocks the first launch. Open System Settings → Privacy & Security and choose **Open Anyway**.
+The app is signed with a Developer ID and notarized by Apple, so it opens without any Gatekeeper workaround.
 
 LFG needs macOS 15 or later and runs on both Apple silicon and Intel Macs.
 
@@ -56,10 +56,11 @@ You need Xcode 16 or later. There are no dependencies.
 
 `make app` signs with the first Apple Development identity in your keychain and falls back to ad-hoc signing. Set `CODESIGN_IDENTITY` to choose a different one.
 
-`make dmg` needs a Developer ID Application identity. To notarize as well, store your Apple credentials once with `xcrun notarytool store-credentials`, then run:
+`make dmg` needs a Developer ID Application identity. Release builds are also notarized. Store your Apple credentials once, then pass the profile name:
 
 ```sh
-NOTARY_PROFILE=<profile-name> make dmg
+xcrun notarytool store-credentials lfg --apple-id <apple-id> --team-id <team-id>
+NOTARY_PROFILE=lfg make dmg
 ```
 
 ## How it works
