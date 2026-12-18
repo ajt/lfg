@@ -1,0 +1,118 @@
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+  @Bindable var store: ReviewStore
+
+  @State private var draftToken = ""
+  @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
+  @State private var loginItemError: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("GitHub token")
+          .font(.subheadline.weight(.semibold))
+
+        Label(tokenStatus, systemImage: tokenSymbol)
+          .font(.callout)
+          .foregroundStyle(store.tokenSource == nil ? .orange : .secondary)
+
+        HStack {
+          SecureField("Personal access token", text: $draftToken)
+            .textFieldStyle(.roundedBorder)
+            .onSubmit(saveToken)
+          Button("Save", action: saveToken)
+            .disabled(draftToken.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+
+        Text("Needs the repo scope. Stored in your keychain. Leave it empty to use the gh CLI's token.")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+
+        if store.tokenSource == .keychain {
+          Button("Remove Saved Token", role: .destructive) {
+            Task { await store.removeSavedToken() }
+          }
+          .buttonStyle(.link)
+          .font(.caption)
+        }
+      }
+
+      Divider()
+
+      if !store.canNotify {
+        VStack(alignment: .leading, spacing: 6) {
+          Label("Notifications are turned off for LFG", systemImage: "bell.slash.fill")
+            .font(.callout)
+            .foregroundStyle(.orange)
+          Button("Open Notification Settings", action: openNotificationSettings)
+            .buttonStyle(.link)
+            .font(.caption)
+        }
+
+        Divider()
+      }
+
+      VStack(alignment: .leading, spacing: 10) {
+        Toggle("Include requests to my teams", isOn: $store.includesTeamRequests)
+        Toggle("Play a sound for new requests", isOn: $store.playsSound)
+        Toggle("Launch at login", isOn: $launchesAtLogin)
+          .onChange(of: launchesAtLogin) { updateLoginItem() }
+
+        if let loginItemError {
+          Text(loginItemError)
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .toggleStyle(.switch)
+      .controlSize(.small)
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var tokenStatus: LocalizedStringKey {
+    let account = store.viewer.map { " as @\($0)" } ?? ""
+    return switch store.tokenSource {
+    case .keychain: "Using your saved token\(account)"
+    case .githubCLI: "Using the gh CLI's token\(account)"
+    case nil: "No token found"
+    }
+  }
+
+  private var tokenSymbol: String {
+    store.tokenSource == nil ? "exclamationmark.triangle.fill" : "checkmark.circle.fill"
+  }
+
+  private func openNotificationSettings() {
+    let link = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
+    guard let url = URL(string: link) else { return }
+    NSWorkspace.shared.open(url)
+  }
+
+  private func saveToken() {
+    let token = draftToken
+    draftToken = ""
+    Task { await store.saveToken(token) }
+  }
+
+  private func updateLoginItem() {
+    let service = SMAppService.mainApp
+    guard launchesAtLogin != (service.status == .enabled) else { return }
+    do {
+      if launchesAtLogin {
+        try service.register()
+      } else {
+        try service.unregister()
+      }
+      loginItemError = nil
+    } catch {
+      loginItemError = "Couldn't change the login item: \(error.localizedDescription)"
+      launchesAtLogin = service.status == .enabled
+    }
+  }
+}
