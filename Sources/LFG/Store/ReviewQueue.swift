@@ -15,7 +15,8 @@ enum ReviewQueue {
     fetched: [PullRequest],
     isComplete: Bool,
     knownIDs: Set<String>,
-    ignored: [PullRequest]
+    ignored: [PullRequest],
+    directIDs: Set<String>? = nil
   ) -> Update {
     let fetchedByID = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
@@ -31,14 +32,17 @@ enum ReviewQueue {
 
     let visible = fetchedByID.values
       .filter { !ignoredIDs.contains($0.id) }
+      // With team requests hidden, only requests made by name are shown.
+      .filter { directIDs?.contains($0.id) ?? true }
       .sorted { ($0.createdAt, $0.id) > ($1.createdAt, $1.id) }
 
     return Update(
       visible: visible,
       arrivals: visible.filter { !knownIDs.contains($0.id) },
       ignored: keptIgnored,
-      // Ignored PRs count as known, so restoring one later doesn't fire an alert.
-      knownIDs: Set(fetchedByID.keys)
+      // Ignored and hidden PRs count as known, so revealing one later doesn't fire an alert.
+      // A truncated result can't show that anything left, so it only ever adds.
+      knownIDs: isComplete ? Set(fetchedByID.keys) : knownIDs.union(fetchedByID.keys)
     )
   }
 }

@@ -130,7 +130,8 @@ final class ReviewStore {
       fetched: requests.pullRequests,
       isComplete: requests.isComplete,
       knownIDs: preferences.knownIDs,
-      ignored: ignored
+      ignored: ignored,
+      directIDs: requests.directIDs
     )
 
     viewer = requests.viewer

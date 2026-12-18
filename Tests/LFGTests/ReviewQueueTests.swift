@@ -83,6 +83,54 @@ struct ReviewQueueTests {
     #expect(update.ignored.map(\.id) == ["beyond-first-page"])
   }
 
+  @Test
+  func `a truncated result never forgets known pull requests`() {
+    let update = ReviewQueue.reconcile(
+      fetched: [pullRequest("open", age: 10)],
+      isComplete: false,
+      knownIDs: ["beyond-first-page"],
+      ignored: []
+    )
+
+    #expect(update.knownIDs == ["open", "beyond-first-page"])
+  }
+
+  @Test
+  func `hiding team requests shows only requests made by name`() {
+    let update = ReviewQueue.reconcile(
+      fetched: [pullRequest("direct", age: 10), pullRequest("team", age: 20)],
+      isComplete: true,
+      knownIDs: [],
+      ignored: [],
+      directIDs: ["direct"]
+    )
+
+    #expect(update.visible.map(\.id) == ["direct"])
+    #expect(update.arrivals.map(\.id) == ["direct"])
+  }
+
+  @Test
+  func `hiding team requests keeps ignored and known team pull requests`() {
+    let team = pullRequest("team", age: 20)
+    let hidden = ReviewQueue.reconcile(
+      fetched: [team],
+      isComplete: true,
+      knownIDs: ["team"],
+      ignored: [team],
+      directIDs: []
+    )
+    let shownAgain = ReviewQueue.reconcile(
+      fetched: [team],
+      isComplete: true,
+      knownIDs: hidden.knownIDs,
+      ignored: hidden.ignored
+    )
+
+    #expect(hidden.ignored.map(\.id) == ["team"])
+    #expect(shownAgain.visible.isEmpty)
+    #expect(shownAgain.arrivals.isEmpty)
+  }
+
   private func pullRequest(_ id: String, age: TimeInterval) -> PullRequest {
     PullRequest(
       id: id,

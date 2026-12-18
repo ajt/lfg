@@ -5,8 +5,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release
-binary="$(swift build -c release --show-bin-path)/LFG"
+# UNIVERSAL=1 builds for both Apple silicon and Intel; the default is this Mac's architecture.
+build=(swift build -c release)
+if [[ -n "${UNIVERSAL:-}" ]]; then
+  build+=(--arch arm64 --arch x86_64)
+fi
+"${build[@]}"
+binary="$("${build[@]}" --show-bin-path)/LFG"
 
 app="build/LFG.app"
 rm -rf "$app" build/AppIcon.iconset
