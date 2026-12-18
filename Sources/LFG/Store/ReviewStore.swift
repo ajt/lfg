@@ -34,6 +34,15 @@ final class ReviewStore {
     didSet { preferences.playsSound = playsSound }
   }
 
+  var alertSound: AlertSound {
+    didSet { preferences.alertSoundName = alertSound.storedName }
+  }
+
+  /// The sound to play for a new request, or nil when sound is switched off.
+  private var activeSound: AlertSound? {
+    playsSound ? alertSound : nil
+  }
+
   /// Called after every poll or local change so the menu bar badge can redraw.
   @ObservationIgnored var didChange: (() -> Void)?
 
@@ -53,6 +62,7 @@ final class ReviewStore {
     ignored = preferences.ignored
     includesTeamRequests = preferences.includesTeamRequests
     playsSound = preferences.playsSound
+    alertSound = AlertSound(storedName: preferences.alertSoundName)
   }
 
   // MARK: - Polling
@@ -142,10 +152,10 @@ final class ReviewStore {
     preferences.knownIDs = update.knownIDs
 
     if preferences.hasSynced {
-      await notifier.announce(update.arrivals, playsSound: playsSound)
+      await notifier.announce(update.arrivals, sound: activeSound)
     } else {
       preferences.hasSynced = true
-      await notifier.announceBacklog(count: update.visible.count, playsSound: playsSound)
+      await notifier.announceBacklog(count: update.visible.count, sound: activeSound)
     }
   }
 

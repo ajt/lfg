@@ -14,6 +14,12 @@ struct Preferences {
     nonmutating set { defaults.set(newValue, forKey: Key.playsSound) }
   }
 
+  /// The chosen notification sound's file name, or nil for the system default.
+  var alertSoundName: String? {
+    get { defaults.string(forKey: Key.alertSoundName) }
+    nonmutating set { defaults.set(newValue, forKey: Key.alertSoundName) }
+  }
+
   /// False until the first successful poll, which is announced as one summary
   /// instead of an alert per pre-existing pull request.
   var hasSynced: Bool {
@@ -39,6 +45,7 @@ struct Preferences {
   private enum Key {
     static let includesTeamRequests = "includesTeamRequests"
     static let playsSound = "playsSound"
+    static let alertSoundName = "alertSoundName"
     static let hasSynced = "hasSynced"
     static let knownIDs = "knownIDs"
     static let ignored = "ignored"

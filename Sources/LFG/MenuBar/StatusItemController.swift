@@ -134,7 +134,13 @@ final class StatusItemController: NSObject {
     }
 
     escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-      guard event.keyCode == Self.escapeKeyCode, let self, popover.isShown else { return event }
+      // Only Escape typed into the popover closes it; an open file panel keeps its own.
+      guard
+        event.keyCode == Self.escapeKeyCode,
+        let self,
+        popover.isShown,
+        event.window === popover.contentViewController?.view.window
+      else { return event }
       popover.performClose(nil)
       return nil
     }
