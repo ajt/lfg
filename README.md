@@ -40,6 +40,7 @@ macOS asks for permission the first time LFG runs. If you miss the prompt or dec
 
 - **Include requests to my teams**: on by default. Turn it off to see only requests made to you by name.
 - **Play a sound for new requests**
+- **Sound**: the macOS default, any sound installed on your Mac, or your own file. **Add…** takes an AIFF, WAV or CAF file up to 30 seconds long. The sound you choose is copied to `~/Library/Sounds` as `LFG Alert - <name>`, which is where macOS looks for it.
 - **Launch at login**: install LFG in Applications before turning this on.
 
 ## Build from source

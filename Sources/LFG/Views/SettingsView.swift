@@ -7,6 +7,8 @@ struct SettingsView: View {
   @State private var draftToken = ""
   @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
   @State private var loginItemError: String?
+  @State private var sounds = SoundLibrary.installed()
+  @State private var soundError: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -58,6 +60,29 @@ struct SettingsView: View {
       VStack(alignment: .leading, spacing: 10) {
         Toggle("Include requests to my teams", isOn: $store.includesTeamRequests)
         Toggle("Play a sound for new requests", isOn: $store.playsSound)
+
+        HStack {
+          Picker("Sound", selection: $store.alertSound) {
+            Text("Default").tag(AlertSound.systemDefault)
+            Divider()
+            ForEach(pickerSounds, id: \.self) { sound in
+              Text(verbatim: label(for: sound)).tag(sound)
+            }
+          }
+          .onChange(of: store.alertSound) { preview(store.alertSound) }
+
+          Button("Add…", action: addSound)
+            .help("Add an AIFF, WAV or CAF file up to 30 seconds long")
+        }
+        .disabled(!store.playsSound)
+
+        if let soundError {
+          Text(soundError)
+            .font(.caption)
+            .foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+
         Toggle("Launch at login", isOn: $launchesAtLogin)
           .onChange(of: launchesAtLogin) { updateLoginItem() }
 
@@ -92,6 +117,53 @@ struct SettingsView: View {
     let link = "x-apple.systempreferences:com.apple.Notifications-Settings.extension"
     guard let url = URL(string: link) else { return }
     NSWorkspace.shared.open(url)
+  }
+
+  /// The installed sounds, plus the current choice if its file has since been removed.
+  private var pickerSounds: [AlertSound] {
+    if store.alertSound == .systemDefault || sounds.contains(store.alertSound) {
+      sounds
+    } else {
+      [store.alertSound] + sounds
+    }
+  }
+
+  /// The sound's name, with its extension when the bare name would be ambiguous.
+  private func label(for sound: AlertSound) -> String {
+    let isAmbiguous =
+      sound.title == AlertSound.systemDefault.title
+      || pickerSounds.count { $0.title == sound.title } > 1
+    return if isAmbiguous, let fileName = sound.storedName {
+      fileName
+    } else {
+      sound.title
+    }
+  }
+
+  /// Plays a chosen sound file so the user hears what they picked. The system default
+  /// can only be played by a notification, so it has no preview.
+  private func preview(_ sound: AlertSound) {
+    guard sound != .systemDefault else { return }
+    SoundLibrary.play(sound)
+  }
+
+  /// Lets the user pick their own sound file and adds it to LFG's sounds.
+  private func addSound() {
+    let panel = NSOpenPanel()
+    panel.title = "Add a Notification Sound"
+    panel.prompt = "Add"
+    panel.allowedContentTypes = SoundLibrary.contentTypes
+    panel.allowsMultipleSelection = false
+    guard panel.runModal() == .OK, let file = panel.url else { return }
+
+    do {
+      let sound = try SoundLibrary.importSound(file)
+      sounds = SoundLibrary.installed()
+      store.alertSound = sound
+      soundError = nil
+    } catch {
+      soundError = "Couldn't add that sound: \(error.localizedDescription)"
+    }
   }
 
   private func saveToken() {

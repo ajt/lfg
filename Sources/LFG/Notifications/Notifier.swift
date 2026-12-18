@@ -24,11 +24,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  func announce(_ pullRequests: [PullRequest], playsSound: Bool) async {
+  func announce(_ pullRequests: [PullRequest], sound: AlertSound?) async {
     guard !pullRequests.isEmpty else { return }
     guard await isAuthorized else {
       Self.logger.notice("Notifications are off; falling back to sound only")
-      playFallbackSound(if: playsSound)
+      playFallback(sound)
       return
     }
 
@@ -39,16 +39,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
       content.body = "\(pullRequest.title) — \(pullRequest.author)"
       content.threadIdentifier = pullRequest.repository
       content.userInfo = [Self.linkKey: pullRequest.url.absoluteString]
-      content.sound = playsSound ? .default : nil
+      content.sound = notificationSound(for: sound)
       await post(content, identifier: pullRequest.id)
     }
   }
 
   /// The first sync reports the existing pile as one alert rather than one per pull request.
-  func announceBacklog(count: Int, playsSound: Bool) async {
+  func announceBacklog(count: Int, sound: AlertSound?) async {
     guard count > 0 else { return }
     guard await isAuthorized else {
-      playFallbackSound(if: playsSound)
+      playFallback(sound)
       return
     }
 
@@ -58,7 +58,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
       count == 1
       ? "1 pull request is waiting on your review."
       : "\(count) pull requests are waiting on your review."
-    content.sound = playsSound ? .default : nil
+    content.sound = notificationSound(for: sound)
     await post(content, identifier: "backlog")
   }
 
@@ -111,9 +111,26 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
   private nonisolated static let logger = Logger(subsystem: "dev.lfg.notifier", category: "Notifier")
 
+  private func notificationSound(for sound: AlertSound?) -> UNNotificationSound? {
+    switch sound {
+    case nil:
+      nil
+    case .systemDefault:
+      .default
+    case .named(let fileName):
+      // macOS only finds named sounds in the user's Sounds folder or the app bundle, so
+      // the chosen file is copied there first. If its file has gone, use the default.
+      if let stagedName = SoundLibrary.stage(fileName) {
+        UNNotificationSound(named: UNNotificationSoundName(stagedName))
+      } else {
+        .default
+      }
+    }
+  }
+
   /// With notifications switched off, a sound is still better than silence.
-  private func playFallbackSound(if playsSound: Bool) {
-    guard playsSound else { return }
-    NSSound(named: "Glass")?.play()
+  private func playFallback(_ sound: AlertSound?) {
+    guard let sound else { return }
+    SoundLibrary.play(sound)
   }
 }
