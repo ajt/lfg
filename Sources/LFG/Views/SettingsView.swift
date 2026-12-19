@@ -3,11 +3,13 @@ import SwiftUI
 
 struct SettingsView: View {
   @Bindable var store: ReviewStore
+  let updater: AppUpdater
 
   @State private var draftToken = ""
   @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
   @State private var loginItemError: String?
   @State private var sounds = SoundLibrary.installed()
+  @State private var checksForUpdates = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -84,11 +86,15 @@ struct SettingsView: View {
             .foregroundStyle(.orange)
             .fixedSize(horizontal: false, vertical: true)
         }
+
+        Toggle("Check for updates automatically", isOn: $checksForUpdates)
+          .onChange(of: checksForUpdates) { updater.checksAutomatically = checksForUpdates }
       }
       .toggleStyle(.switch)
       .controlSize(.small)
     }
     .padding(16)
+    .onAppear { checksForUpdates = updater.checksAutomatically }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 

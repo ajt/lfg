@@ -1,12 +1,17 @@
 #!/bin/bash
-# Builds a signed disk image installer at build/LFG-<version>.dmg.
+# Builds a signed disk image installer at build/LFG-<version>.dmg, and the update feed
+# that goes with it at build/appcast.xml. Both are uploaded to the GitHub release.
 #
 # Signs with CODESIGN_IDENTITY if set, otherwise the first Developer ID Application
 # identity in the keychain. Set NOTARY_PROFILE to a notarytool keychain profile
 # (created with `xcrun notarytool store-credentials`) to also notarize and staple.
+#
+# The feed is signed with the Sparkle key in your keychain (see the README). Set REPO_URL
+# to publish from a fork; it must match the SUFeedURL in Support/Info.plist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+repo="${REPO_URL:-https://github.com/ajt/lfg}"
 identity="${CODESIGN_IDENTITY:-}"
 if [[ -z "$identity" ]]; then
   identity="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
@@ -16,7 +21,8 @@ if [[ -z "$identity" ]]; then
   exit 1
 fi
 
-UNIVERSAL=1 ./Scripts/bundle.sh
+# Distribution builds need the hardened runtime and a secure timestamp.
+UNIVERSAL=1 CODESIGN_IDENTITY="$identity" CODESIGN_OPTIONS="--options runtime --timestamp" ./Scripts/bundle.sh
 
 app="build/LFG.app"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")"
@@ -25,9 +31,6 @@ staging="build/dmg"
 # Work on a scratch image so a failed run never replaces a good installer.
 scratch="build/LFG-$version.partial.dmg"
 
-# Distribution builds need the hardened runtime and a secure timestamp.
-codesign --force --options runtime --timestamp --sign "$identity" "$app"
-codesign --verify --strict "$app"
 signature="$(codesign -dvv "$app" 2>&1)"
 if [[ "$signature" != *"Authority=Developer ID Application"* ]]; then
   echo "error: '$identity' is not a Developer ID Application identity" >&2
@@ -59,3 +62,21 @@ fi
 
 mv -f "$scratch" "$dmg"
 echo "Built $dmg"
+
+# The feed tells installed copies of LFG that this version exists and where to get it.
+# Each release carries its own copy; the app always reads the one on the latest release.
+feed="build/feed"
+rm -rf "$feed" build/appcast.xml
+mkdir -p "$feed"
+cp "$dmg" "$feed/"
+.build/artifacts/sparkle/Sparkle/bin/generate_appcast \
+  --download-url-prefix "$repo/releases/download/v$version/" \
+  --link "$repo" \
+  -o build/appcast.xml "$feed"
+rm -rf "$feed"
+# The app refuses an installer or a feed that isn't signed, so don't publish either.
+if ! grep -q 'sparkle:edSignature=' build/appcast.xml || ! grep -q 'sparkle-signatures' build/appcast.xml; then
+  echo "error: the update feed or its installer is not signed; is the Sparkle key in your keychain?" >&2
+  exit 1
+fi
+echo "Built build/appcast.xml"
