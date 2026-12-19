@@ -2,18 +2,17 @@ import SwiftUI
 
 struct PopoverView: View {
   let store: ReviewStore
+  @Bindable var navigation: PopoverNavigation
   let close: () -> Void
-
-  @State private var panel = Panel.queue
 
   var body: some View {
     VStack(spacing: 0) {
-      HeaderView(store: store, panel: $panel)
+      HeaderView(store: store, panel: $navigation.panel)
       Divider()
 
-      switch panel {
+      switch navigation.panel {
       case .queue:
-        QueueView(store: store, panel: $panel, close: close)
+        QueueView(store: store, panel: $navigation.panel, close: close)
       case .ignored:
         IgnoredListView(store: store)
       case .settings:
@@ -21,7 +20,7 @@ struct PopoverView: View {
       }
 
       Divider()
-      FooterView(store: store, panel: $panel)
+      FooterView(store: store, panel: $navigation.panel)
     }
     .frame(width: Theme.popoverWidth)
   }
