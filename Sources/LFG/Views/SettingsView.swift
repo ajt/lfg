@@ -8,7 +8,6 @@ struct SettingsView: View {
   @State private var launchesAtLogin = SMAppService.mainApp.status == .enabled
   @State private var loginItemError: String?
   @State private var sounds = SoundLibrary.installed()
-  @State private var soundError: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -75,13 +74,6 @@ struct SettingsView: View {
             .help("Add an AIFF, WAV or CAF file up to 30 seconds long")
         }
         .disabled(!store.playsSound)
-
-        if let soundError {
-          Text(soundError)
-            .font(.caption)
-            .foregroundStyle(.orange)
-            .fixedSize(horizontal: false, vertical: true)
-        }
 
         Toggle("Launch at login", isOn: $launchesAtLogin)
           .onChange(of: launchesAtLogin) { updateLoginItem() }
@@ -160,9 +152,15 @@ struct SettingsView: View {
       let sound = try SoundLibrary.importSound(file)
       sounds = SoundLibrary.installed()
       store.alertSound = sound
-      soundError = nil
     } catch {
-      soundError = "Couldn't add that sound: \(error.localizedDescription)"
+      // An alert rather than text in this view: the popover may have closed behind the
+      // file picker, and the reason the file was turned down still has to be seen.
+      let alert = NSAlert()
+      alert.alertStyle = .warning
+      alert.messageText = "Couldn't add that sound"
+      alert.informativeText = error.localizedDescription
+      NSApp.activate(ignoringOtherApps: true)
+      alert.runModal()
     }
   }
 

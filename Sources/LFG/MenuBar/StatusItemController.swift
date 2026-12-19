@@ -7,6 +7,7 @@ final class StatusItemController: NSObject {
   private let store: ReviewStore
   private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private let popover = NSPopover()
+  private let navigation = PopoverNavigation()
   private let badgeView = NSImageView()
   private var badgeTrailing: NSLayoutConstraint?
   private var badgeTop: NSLayoutConstraint?
@@ -18,7 +19,11 @@ final class StatusItemController: NSObject {
     super.init()
 
     let hosting = NSHostingController(
-      rootView: PopoverView(store: store, close: { [weak self] in self?.popover.performClose(nil) })
+      rootView: PopoverView(
+        store: store,
+        navigation: navigation,
+        close: { [weak self] in self?.popover.performClose(nil) }
+      )
     )
     hosting.sizingOptions = .preferredContentSize
     popover.contentViewController = hosting
@@ -194,5 +199,7 @@ final class StatusItemController: NSObject {
 extension StatusItemController: NSPopoverDelegate {
   func popoverDidClose(_ notification: Notification) {
     stopDismissMonitors()
+    // Settings and the ignored list are detours: reopening always starts at the queue.
+    navigation.reset()
   }
 }
