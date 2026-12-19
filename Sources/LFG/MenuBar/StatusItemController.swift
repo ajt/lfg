@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class StatusItemController: NSObject {
   private let store: ReviewStore
+  private let updater: AppUpdater
   private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private let popover = NSPopover()
   private let navigation = PopoverNavigation()
@@ -14,13 +15,15 @@ final class StatusItemController: NSObject {
   private var outsideClickMonitor: Any?
   private var escapeMonitor: Any?
 
-  init(store: ReviewStore) {
+  init(store: ReviewStore, updater: AppUpdater) {
     self.store = store
+    self.updater = updater
     super.init()
 
     let hosting = NSHostingController(
       rootView: PopoverView(
         store: store,
+        updater: updater,
         navigation: navigation,
         close: { [weak self] in self?.popover.performClose(nil) }
       )
@@ -168,6 +171,9 @@ final class StatusItemController: NSObject {
     menu.addItem(item("Refresh Now", action: #selector(didChooseRefresh), key: "r"))
     menu.addItem(item("Open Review Requests on GitHub", action: #selector(didChooseOpenGitHub), key: ""))
     menu.addItem(.separator())
+    let updateTitle = updater.availableVersion.map { "Install LFG \($0)…" } ?? "Check for Updates…"
+    menu.addItem(item(updateTitle, action: #selector(didChooseCheckForUpdates), key: ""))
+    menu.addItem(.separator())
     menu.addItem(item("Quit LFG", action: #selector(didChooseQuit), key: "q"))
 
     // Assigning the menu only for this click keeps left-click free for the popover.
@@ -191,8 +197,19 @@ final class StatusItemController: NSObject {
     NSWorkspace.shared.open(url)
   }
 
+  @objc private func didChooseCheckForUpdates() {
+    updater.checkForUpdates()
+  }
+
   @objc private func didChooseQuit() {
     NSApp.terminate(nil)
+  }
+}
+
+extension StatusItemController: NSMenuItemValidation {
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    // Sparkle ignores a second check while one is running, so don't offer one.
+    menuItem.action != #selector(didChooseCheckForUpdates) || updater.canCheckForUpdates
   }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FooterView: View {
   let store: ReviewStore
+  let updater: AppUpdater
   @Binding var panel: Panel
 
   var body: some View {
@@ -10,6 +11,14 @@ struct FooterView: View {
         .lineLimit(1)
 
       Spacer()
+
+      if let version = updater.availableVersion {
+        Button("Update to \(version)", systemImage: "arrow.down.circle.fill") {
+          updater.checkForUpdates()
+        }
+        .buttonStyle(.link)
+        .help("A new version of LFG is ready to install")
+      }
 
       if !store.ignored.isEmpty, panel == .queue {
         Button("^[\(store.ignored.count) ignored](inflect: true)") { panel = .ignored }
